@@ -46,3 +46,32 @@
 
 # 19) Print your favorite math expression you've learned in Python so far. 
 # (Hint: Use print() and add a comment explaining what it does.)
+
+
+import numpy as np
+import pandas as pd
+
+# 1. Load your data (replace with your actual filename and column names)
+# Example assumes columns: 'star_name', 'a_au' (semi-major axis in AU), 'P_yr' (period in years)
+data = pd.read_csv("galactic_center_stars.csv")
+
+# 2. Define constants in SI units
+G = 6.67430e-11          # Gravitational constant (m^3 kg^-1 s^-2)
+AU_TO_M = 1.4959787e11   # Meters in 1 AU
+YR_TO_S = 3.15576e7      # Seconds in 1 Julian year
+M_SUN = 1.98847e30       # Mass of the Sun in kg
+
+# 3. Convert columns to SI units
+a_m = data["a_au"] * AU_TO_M
+P_s = data["P_yr"] * YR_TO_S
+
+# 4. Apply Newton's version of Kepler's Third Law: M = (4 * pi^2 * a^3) / (G * P^2)
+data["mass_kg"] = (4 * np.pi**2 * a_m**3) / (G * P_s**2)
+data["mass_solar"] = data["mass_kg"] / M_SUN
+
+# 5. Print results and the average mass across all stars
+print(data[["star_name", "mass_solar"]])
+mean_mass = data["mass_solar"].mean()
+std_mass = data["mass_solar"].std()
+
+print(f"\nEstimated Black Hole Mass: {mean_mass:.2e} +/- {std_mass:.2e} Solar Masses")
