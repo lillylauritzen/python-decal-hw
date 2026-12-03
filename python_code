@@ -1,0 +1,258 @@
+# %% [markdown]
+# # Python Decal - Final Coding Challenge
+# 
+# Congrats on making it through the Python DeCal! We all sincerely hope you had a good time and learned a few things along the way.
+# 
+# This coding challenge is not meant to be super stressful, and hopefully you end up finding it rewarding as you can use the skills you've been building all semester. 
+# 
+# As established during Monday's lecture, this assignment will be *collaborative with students within the exam room*. 
+# 
+# If you have any questions or are struggling with a particular section, ask an instructor! We cannot explicitly give you the answer, but we can certainly help. :)
+# 
+# Good luck, and thanks for a great semester!
+# 
+# -The Python DeCal Team
+
+# %% [markdown]
+# ## Overview
+# The challenge has 7 steps:  <br>
+# ### [Step 1: Finding Data](#step1) <br>
+# ### [Step 2:  Visualizing and Cleaning Data](#step2) <br>
+# ###  [Step 3: Calculating Semi-Major Axes and Orbital Periods](#step3) <br>
+# ###  [Step 4: More Plotting!](#step4) <br>
+# ###  [Step 5: Line Fitting](#step5) <br>
+# ###  [Step 6: Error Analysis](#step6) <br>
+# ###  [Step 7: Submission](#step7) <br>
+
+# %% [markdown]
+# <a id="background"></a>
+# ## Background
+# 
+# The goal of this challenge is to get an estimate of the mass of Sagittarius A* (Sag. A*), the supermassive blackhole at the center of the Milky Way Galaxy. This probably sounds quite intimidating, but the hardest part is finding and loading in data. The actual physics to determine this is goverened by Kepler's Laws, so the bulk of this challenge is understanding how to get data, and how to reach a meaninnful conclusion with the numbers you get.
+# 
+# In order to estimate the mass of Sag. A*, astonomers tracked the orbits of stars around it and used the relation of the star's orbital period to determine the total mass in the Star-Blackhole system. Unfortunately, the orbit is not perfectly flat from our viewing angle, which means there is some messy angle calculations that goes on behind-the-scenes. For the sake of time, we aren't going to worry about this. So, we're only going to use Kepler's 2nd and 3rd laws for our derivation:
+# 
+# ### 2nd Law: Equal Areas in Equal Time
+# If a line were connecting the orbiting star and Sag. A* as they travel, the area that the line sweeps out for both bodies would be the time over a given time interval. This is some flavor of the conservation of angular momentum, and the mathematical form can be simplified to: <br>
+# <div align="center">
+# $M = E - esin(E)$, where $M = \frac{2 \pi}{P}(t-T_{0})$
+# </div>
+# 
+# ### 3rd Law: $P^{2} \propto a^{3}$
+# The square of a star's orbital period is directly proportional to the cube of the semi-major axis of its orbit.
+# The full equation can be shown here:
+# <div align="center">
+# $P^{2}=\frac{4\pi^{2}}{G(M_{1}+M_{2})} \times a^{3}$
+# </div>
+# This is the main equation we will be using to approximate the mass of Sag. A* as it relates orbital data (period and semi-major axis, a) to the mass of the system! 
+# 
+# Note: $M_{tot} = M_{1} + M_{2}$
+# 
+
+# %% [markdown]
+# <a id="step1"></a>
+# # Step 1: Finding Data
+# 
+# How did we find this data? The short answer is: the internet (including Gemini!)
+# 
+# It is relatively safe to assume that there is some open source data on whatever you're looking for, so a good way to start is looking up whatever phenomena you're interested in then "data" afterwards. In this case, you need to run the cell below to extract useful data. Once you have run the code, if it successfully ran it should end with an error saying "Stop Iteration".
+
+# %%
+# 1
+import sys
+!{sys.executable} -m pip install astroquery
+
+from astroquery.vizier import Vizier
+import pandas as pd
+
+# 2
+Vizier.VIZIER_SERVER = "vizier.cfa.harvard.edu"
+Vizier.ROW_LIMIT = -1
+
+catalogs = Vizier.get_catalogs("J/ApJ/837/30")
+orbit_data = catalogs["J/ApJ/837/30/table5"].to_pandas()
+
+print("Actual columns:", orbit_data.columns.tolist())
+print(orbit_data.head(3))
+
+# 3
+star_col = next(
+    col for col in orbit_data.columns
+    if orbit_data[col].astype(str).str.strip().eq("S2").any()
+)
+print(f"Detected star identifier column: '{star_col}'")
+
+# 4
+orbit_data[star_col] = orbit_data[star_col].astype(str).str.strip()
+subset = orbit_data[orbit_data[star_col].isin(["S2", "S38", "S55"])].copy()
+subset = subset.rename(columns={star_col: "Star"})
+
+# 5
+subset.to_csv("sgr_a_star_orbits.csv", index=False)
+print(f"Saved {len(subset)} rows to sgr_a_star_orbits.csv")
+
+# %% [markdown]
+# #### Explain what each section in the code above does:
+
+# %% [markdown]
+# **Section 1 Answer:** In this section, packages are downloaded, so we can more efficiently work with the code. When it says pip install, that's downloading astroquery which will allow my computer to download that data straight from the source.
+
+# %% [markdown]
+# **Section 2 Answer:** The second section is defining some terms, so the code can recognize them later on. Data is downloaded from the VizieR database and converts the data into pandas DataFrame, and it displays that data. It also retrieves all available rows. It then prints the column names and displays the first 3 rows.
+
+# %% [markdown]
+# **Section 3 Answer:** This section establishes a for loop where it goes through each column in the data and prints the ones that contain S2.
+
+# %% [markdown]
+# **Section 4 Answer:** This section cleans the data set by filtering it to only contain the items we care about. After it does this, it renames the column to be Star.
+
+# %% [markdown]
+# **Section 5 Answer:** The code prints that the number of subset rows have been saved to the data file
+
+# %% [markdown]
+# <a id="step2"></a>
+# # Step 2: Visualizing and Cleaning Data
+
+# %% [markdown]
+# ### Now that you understand how you got your data, open the .csv file with the extracted data using Pandas.
+
+# %%
+data = pd.read_csv("sgr_a_star_orbits.csv")
+
+
+# %% [markdown]
+# ### We want to focus on oRA-S2 (aka star S0-2) since it is known to have the most complete orbit and will be the easiest to work with and give us the best estimate. <br> 
+# 
+# ### Using Pandas again, isolate the data given from only oRA-S2's row. This is S0-2's offset in Right Ascension relative to Sag. A*'s position over time. Similarly, oDE stands for offset in declination.  
+# 
+# ### Once you have figured out how to get only oRA-S2's column, turn that column into a NumPy array and inspect the data visually. Does it have nan values? If you are plotting the data, will this cause an error when you plot it? Do you need to remove the nan values? 
+
+# %%
+# your code here
+
+# %% [markdown]
+# ### Now, using only S0-2's oRA and oDE values, plot the orbit of S0-2 in the cell below! 
+# 
+# Hint: Use oRA as the x-axis and oDE as the y-axis. Make sure to label your axis and make a title of the plot!  
+# 
+# Note: If you would like a better visual of what the system looks like, plot a dot or star at (0,0) to represent Sag. A*!
+
+# %%
+# Hint: use plt.axis("equal") for a more accurate visualization of orbits. 
+import matplotlib.pyplot as plt
+plt.axis("equal")
+plt.title("Orbits of SO-2")
+plt.xlabel("oRA")
+plt.ylabel("oDE")
+plt.plot(data["oRA"], data["oDE"], marker=".", linestyle="None")
+plt.scatter(data["oRA"], data["oDE"])
+plt.show()
+
+# %% [markdown]
+# ### Would using plt.plot() or plt.scatter() make it easier to interpret these individual data points? (If you don't know right away, try both and answer with which one looks best!)
+
+# %% [markdown]
+# **Answer:** 
+
+# %% [markdown]
+# ### By visual inspection of the orbit above, which axis is the semi-major axis aligned with? (e.g. if it is vertically oriented, it is aligned with the y-axis, and vice versa)
+
+# %% [markdown]
+# **Answer:** It's aligned with x-axis because it goes left to right, not up and down.
+
+# %% [markdown]
+# <a id="step3"></a>
+# # Step 3: Calculating Semi-Major Axes and Orbital Periods
+
+# %% [markdown]
+# ## Now we have an understanding of what our data looks like! There are two ways to go about calculating the period and semi-major axis:
+# 
+# ### 1: Rough calculations aided by the visual of the orbit (e.g. approximating with min/max values of RA and DE, period, etc.)
+# 
+# ### 2: Performing a fit using scipy.optimize to the orbit to extract the orbital period and length of the semi-major axis. 
+# 
+# The first of these options is significantly easier, and the second option is out of scope for a 50 minute class. However, if this interests you, we strongly recommend attempting the second one when you have more time! It will yeild a significantly better approximation, and most of research is performing advanced fits on data so it would be great practice! 
+
+# %% [markdown]
+# ### Since we're going with Method 1, use some type of coding method to find: 
+# 1. Min and Max values of oRA-S2
+# 2. Min and Max values of oDE-S2
+# 3. Approximate period of S2 
+# 
+# #### Show your work in the cell below:
+
+# %%
+# your code here
+
+# %% [markdown]
+# ### Based on your visual inspection of the orbit earlier, and your values of the minimum and maximum of oRA-S2 and oDE-S2, how long is the semi-major axis for S2's orbit?  Show your work in the cell below. 
+# 
+# Note: The RA and DE values are in milliarcseconds, which is a **relative angle**. Using the internet, look up the conversion between milliarcseconds and kilometers. Be sure to comment on your code your conversions, and any other necessary information you may need to calculate the semi-major axis. 
+# 
+# *Hint: The distance from Earth to the center of the Milky Way may be helpful.*
+
+# %%
+# your code here
+
+# %% [markdown]
+# ### Now that you've found the semi-major axis (a) and period (P) of S2's orbit, go back and find the period and semi-major axis for at *least* one more star (two more is ideal). You can either add the calculations for your new star into the same cells as before, or show your work for the new stars in the cell below. <br>
+# 
+# ### Note that when plotting their orbits, it would be easiest to add them to your previous plot. 
+
+# %%
+# your work here
+
+# %% [markdown]
+# <a id="step4"></a>
+# # Step 4: More Plotting!
+
+# %% [markdown]
+# For each of the stars you found the semi-major axis and period for, write each of their a and P values as Cartesian coordinates (e.g. S2 = (1, 2) where a = 1, and P = 2). Make a plot of these three values with a on the x-axis, and P on the y-axis. This should result in three points, one point for each star. <br>
+# 
+# The y-intercept of the line of best fit of these points will help give an approximate value for the mass of Sag. A*!
+
+# %%
+    
+
+# %% [markdown]
+# <a id="step5"></a>
+# # Step 5: Line Fitting
+
+# %% [markdown]
+# There are again two ways of going about line fitting: the brute force way, or the "proper" way using a line fitting algorithm. The brute force way would be plotting a linear line of form y = mx + b, and manually finding a line of best fit by testing various slopes. The "proper" way involves fitting the line to a power law (recall $P^{2} \propto a^{3}$), which should yeild a power relation of 1.5. Finding a relation close to the power of 1.5 would confirm they follow Keplerian orbits, and the **intercept** of the line of best fit gives a b value that can be used in the following equation to find the mass of Sag. A*:
+# <div align="center">
+# $ M_{Sag A*} = \frac{4\pi^{2}}{G\times10^{2b}} $
+# </div>
+# Keep in mind that the resulting value of M will be in solar masses, so it should be of the order of $10^{6}$. 
+# 
+# Thus, using either a linear or exponential (power) fit, find the line of best fit for the three points you plotted in Step 4. Find the exact y-intercept, and use that to solve for $M_{Sag A*}$. 
+
+# %%
+# your code here
+
+# %% [markdown]
+# ## What is the mass of Sagittarius A*?
+
+# %% [markdown]
+# **Answer:**
+
+# %% [markdown]
+# <a id="step6"></a>
+# # Step 6: Error Analysis
+
+# %% [markdown]
+# Using the equation from Kepler's 3rd law that was given in the [Background](#background), calculate $M_{tot}$ using code and compare it with the value you found from line fitting. If you have time, find the error between the two values. If not, write a simple statement determining which method was more accurate by looking up the real value of Sag. A*. 
+
+# %%
+# your code here
+
+# %% [markdown]
+# <a id="step7"></a>
+# # Step 7: Submission 
+
+# %% [markdown]
+# Within your **yourname** repository that we have been using all semester, please make a *new directory called **final_exam***. Move this jupyter notebook into that directory. Additionally, make sure ALL your cells are run and their outputs are displayed, then in the top left corner go to File > Download as, and download this notebook as a pdf. Move your notebook pdf into your **final_exam** directory, and submit your Github repository to Gradescope. 
+# 
+# **NOTE: YOU WILL NOT RECEIVE FULL CREDIT FOR THIS ASSIGNMENT IF YOU DO NOT SUBMIT BOTH THE PDF WITH YOUR OUTPUTS SHOWING AND YOUR NOTEBOOK WITH YOUR RAW CODE.** 
+
+
